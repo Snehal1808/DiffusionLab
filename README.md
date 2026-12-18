@@ -1,73 +1,71 @@
 # DiffusionLab — Image Generation and Diffusion Models
 
-A research-oriented PyTorch project that implements a DDPM training pipeline from scratch on Fashion-MNIST, with a compact U-Net, forward/reverse diffusion, DDIM sampling, evaluation hooks, and a Streamlit demo.
+DiffusionLab is a research-oriented image-generation project built with PyTorch and Streamlit. The initial baseline implements an unconditional pixel-space DDPM on Fashion-MNIST using a custom timestep-conditioned U-Net.
 
-## Project scope
+## Live deployment
 
-1. Forward diffusion with linear and cosine noise schedules.
-2. A custom timestep-conditioned U-Net noise predictor.
-3. DDPM training using the noise-prediction MSE objective.
-4. Reverse DDPM sampling and accelerated DDIM sampling.
-5. Optional FID/KID evaluation helpers.
-6. Streamlit interface for generating images from a trained checkpoint.
+Deploy this repository on [Streamlit Community Cloud](https://share.streamlit.io/).
 
-**Important scope note:** The initial implementation is an unconditional pixel-space DDPM for 28×28 Fashion-MNIST. Class-conditioned generation, CelebA training, VAE/latent diffusion, CLIP text conditioning, and pretrained-model LoRA fine-tuning are planned extensions, not included as completed functionality in this starter release.
+- **Main file:** `app/streamlit_app.py`
+- **Python dependencies:** `requirements.txt`
+- **Branch:** `main`
 
-## Quick start
+## Streamlit Cloud deployment
+
+1. Push this repository to GitHub.
+2. Open [share.streamlit.io](https://share.streamlit.io/) and sign in with GitHub.
+3. Select **New app**.
+4. Choose repository `Snehal1808/DiffusionLab`.
+5. Select branch `main`.
+6. Set the main file path to `app/streamlit_app.py`.
+7. Deploy.
+
+The app can start without a trained checkpoint. It will show project information and prompt you to upload a checkpoint when you have trained one.
+
+## Training a model
+
+Open `DiffusionLab_Training_Colab.ipynb` in Google Colab, select a GPU runtime, and run the notebook. Download the generated `checkpoints/latest.pt` file.
+
+In the deployed Streamlit app, upload that `.pt` checkpoint from the sidebar to enable generation. Do not commit large model checkpoint files to GitHub; upload through the app or use an external model artifact store.
+
+## Local setup
 
 ```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-
-# Train (GPU recommended)
 python -m src.training.train --epochs 30 --batch-size 128 --schedule linear
-
-# Run the demo
 streamlit run app/streamlit_app.py
-
-# Tests
-pytest -q
 ```
 
-The Fashion-MNIST dataset downloads automatically into `./data`.
+Run Streamlit from the repository root so Python can resolve the `src` package.
 
-## Google Colab
+## Features in this baseline
 
-Open `notebooks/DiffusionLab_Training_Colab.ipynb` in Google Colab. Select Runtime → Change runtime type → T4 GPU (or another available GPU), then run all cells. The notebook is self-contained and trains the same style of compact DDPM model.
+- Linear and cosine noise schedules.
+- Forward Gaussian noising.
+- Custom U-Net with sinusoidal timestep embeddings, residual blocks, attention and skip connections.
+- DDPM training using noise-prediction MSE.
+- DDPM and DDIM sampling.
+- Streamlit generation interface with checkpoint upload.
+- Downloadable generated image grid.
 
-## Repository layout
+## Current scope and planned extensions
 
-- `src/diffusion/`: noise scheduler and samplers
-- `src/models/`: U-Net and time embeddings
+The current model is an unconditional 28×28 grayscale Fashion-MNIST DDPM. Class-conditioned generation, CelebA training, latent diffusion/VAE, CLIP text conditioning, and pretrained-model LoRA fine-tuning are future extensions and should not be described as completed features.
+
+## Repository structure
+
+- `app/`: Streamlit application
+- `src/models/`: U-Net architecture
+- `src/diffusion/`: scheduler and sampling algorithms
 - `src/training/`: training entry point
-- `src/evaluation/`: optional FID/KID utilities
-- `app/`: Streamlit generation interface
-- `configs/`: experiment configuration
+- `src/evaluation/`: evaluation helpers
 - `notebooks/`: Colab training notebook
-- `tests/`: basic unit tests
+- `configs/`: experiment configuration
+- `tests/`: smoke tests
 
-## Training options
+## Notes
 
-```bash
-python -m src.training.train --help
-```
-
-Supported options include epochs, batch size, learning rate, diffusion timesteps, linear/cosine schedule, base channel count, and checkpoint directory.
-
-## Notes on evaluation
-
-FID/KID require RGB uint8 images and a consistent feature pipeline. Fashion-MNIST is grayscale and low-resolution, so convert real and generated images to RGB consistently before comparing, and interpret Inception-based scores cautiously. Always report the sample count, preprocessing, feature extractor, hardware, and sampling steps.
-
-## Suggested research experiments
-
-- Linear versus cosine beta schedules.
-- DDPM versus DDIM at 50, 100, 250, 500 and 1000 steps.
-- Sampling speed versus visual quality.
-- Model width and training duration ablations.
-- Qualitative diversity across random seeds.
-
-## Limitations
-
-This is a research starter, not a production image-generation service. Results depend on training time and GPU availability. A short run may produce blurry or low-quality samples. Save checkpoints and compare experiments under controlled conditions.
+- Streamlit Community Cloud commonly runs on CPU. DDIM with fewer inference steps is recommended for CPU deployments.
+- DDPM sampling with 1,000 steps can be slow on CPU.
+- A checkpoint must match the U-Net configuration used when it was trained.
+- FID/KID should be calculated with consistent preprocessing, sample counts, and feature extractors. Inception-based metrics can be poorly aligned with Fashion-MNIST.
