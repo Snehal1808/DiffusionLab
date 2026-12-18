@@ -47,8 +47,9 @@ def build_model(checkpoint_bytes):
     model = UNet(base_channels=base_channels).to(DEVICE)
     state = checkpoint.get("model", checkpoint)
 
-    # The Colab notebook and an earlier deployed U-Net used different names
-    # for five equivalent modules. Translate names only; never discard weights.
+    # Colab and an earlier deployed U-Net used different names for five
+    # equivalent modules. Remap all aliases together, then validate every key
+    # and tensor shape before loading. No weights are ignored.
     aliases = {
         "ds1.": "downsample1.",
         "ds2.": "downsample2.",
@@ -62,37 +63,34 @@ def build_model(checkpoint_bytes):
         "upsample1.": "us1.",
     }
     expected = model.state_dict()
-    candidate_states = [state]
 
-    for source_prefix, target_prefix in aliases.items():
-        candidate = {}
-        changed = False
-        for key, value in state.items():
-            if key.startswith(source_prefix):
-                candidate[target_prefix + key[len(source_prefix):]] = value
-                changed = True
-            else:
-                candidate[key] = value
-        if changed:
-            candidate_states.append(candidate)
+    def remap_state(source):
+        remapped = {}
+        for key, value in source.items():
+            new_key = key
+            for source_prefix, target_prefix in aliases.items():
+                if key.startswith(source_prefix):
+                    new_key = target_prefix + key[len(source_prefix):]
+                    break
+            remapped[new_key] = value
+        return remapped
 
-    # Also support checkpoints saved from torch.nn.DataParallel.
-    if state and all(key.startswith("module.") for key in state):
-        candidate_states.append({
-            key[len("module."):]: value for key, value in state.items()
-        })
+    raw_state = state
+    if raw_state and all(key.startswith("module.") for key in raw_state):
+        raw_state = {key[len("module."):]: value for key, value in raw_state.items()}
 
+    candidates = [raw_state, remap_state(raw_state)]
     compatible_state = None
-    for candidate in candidate_states:
-        if set(candidate.keys()) == set(expected.keys()) and all(
+    for candidate in candidates:
+        if set(candidate) == set(expected) and all(
             candidate[key].shape == expected[key].shape for key in expected
         ):
             compatible_state = candidate
             break
 
     if compatible_state is None:
-        missing = sorted(set(expected) - set(state))
-        unexpected = sorted(set(state) - set(expected))
+        missing = sorted(set(expected) - set(raw_state))
+        unexpected = sorted(set(raw_state) - set(expected))
         raise RuntimeError(
             "Checkpoint architecture is incompatible with this U-Net. "
             f"Missing keys: {missing[:12]}; unexpected keys: {unexpected[:12]}. "
