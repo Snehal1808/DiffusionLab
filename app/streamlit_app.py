@@ -15,7 +15,7 @@ import torch
 
 from src.diffusion.noise_scheduler import NoiseScheduler
 from src.diffusion.samplers import sample_ddim, sample_ddpm
-from src.models.unet import UNet
+from src.models.unet import UNet, UNetUpsampleConv
 
 st.set_page_config(
     page_title="DiffusionLab | Generative AI Research",
@@ -44,7 +44,7 @@ def build_model(checkpoint_bytes):
     schedule = config.get("schedule", "linear")
     base_channels = int(config.get("base_channels", 64))
 
-    model = UNet(base_channels=base_channels).to(DEVICE)
+    architecture = config.get("architecture", "legacy_transposed_conv")\n    if architecture == UNetUpsampleConv.architecture_name:\n        model = UNetUpsampleConv(base_channels=base_channels).to(DEVICE)\n    elif architecture == "legacy_transposed_conv":\n        model = UNet(base_channels=base_channels).to(DEVICE)\n    else:\n        raise ValueError(f"Unsupported checkpoint architecture: {architecture}")
     # Prefer EMA weights when the training notebook has produced them.
     state = checkpoint.get("ema_model", checkpoint.get("model", checkpoint))
 
