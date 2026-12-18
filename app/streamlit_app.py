@@ -1,6 +1,13 @@
 import io
 import os
+import sys
 from pathlib import Path
+
+# Streamlit Cloud executes this file from the app/ directory. Add the
+# repository root so the sibling src/ package is importable.
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import matplotlib.pyplot as plt
 import streamlit as st
@@ -17,7 +24,6 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CHECKPOINT = ROOT / "checkpoints" / "latest.pt"
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -192,13 +198,13 @@ with tab_process:
         "At inference time, a sampler repeatedly uses those predictions to recover an image."
     )
     st.latex(
-        r"x_t = \sqrt{\bar{\alpha}_t}x_0 + "
-        r"\sqrt{1-\bar{\alpha}_t}\,\epsilon"
+        r"x_t = \\sqrt{\\bar{\\alpha}_t}x_0 + "
+        r"\\sqrt{1-\\bar{\\alpha}_t}\\,\\epsilon"
     )
     st.latex(
-        r"\mathcal{L}_{simple} = "
-        r"\mathbb{E}_{x_0,\epsilon,t}"
-        r"\left[\|\epsilon-\epsilon_\theta(x_t,t)\|_2^2\right]"
+        r"\\mathcal{L}_{simple} = "
+        r"\\mathbb{E}_{x_0,\\epsilon,t}"
+        r"\\left[\\|\\epsilon-\\epsilon_\\theta(x_t,t)\\|_2^2\\right]"
     )
 
 with tab_research:
