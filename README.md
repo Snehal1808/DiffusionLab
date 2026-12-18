@@ -139,3 +139,25 @@ The Streamlit app also includes a **Model benchmark** tab. Upload both checkpoin
 - Original baseline: `latest.pt` — preserved.
 - Phase 3 experimental model: `upsample_conv_linear.pt` — preserved.
 - Phase 4: evaluation only; no diffusion-model retraining or checkpoint replacement.
+
+
+## Phase 4.1: controlled 100-epoch experimental U-Net continuation
+
+Notebook: `notebooks/DiffusionLab_Phase4_1_Controlled_Training.ipynb`
+
+This training run continues the existing 50-epoch `upsample_conv_linear.pt` checkpoint to a total of 100 epochs. It restores model weights, EMA weights and optimizer moments, then continues with a reduced learning rate. The output is a new file:
+
+`upsample_conv_linear_100ep.pt`
+
+The notebook validates the checkpoint architecture, linear noise schedule, 1,000 diffusion timesteps and epoch-50 starting point before training. It requires a Colab GPU and does not overwrite `latest.pt` or `upsample_conv_linear.pt`.
+
+### Run instructions
+
+1. Open the notebook in Colab and select a T4 GPU runtime.
+2. Run all cells in order.
+3. Upload the existing `upsample_conv_linear.pt` when prompted.
+4. Allow training to continue from epoch 51 through epoch 100.
+5. Download `upsample_conv_linear_100ep.pt`.
+6. Keep all three checkpoints separately for the controlled evaluation.
+
+Equal epoch count improves the comparison with the 100-epoch baseline, but the training trajectories and learning-rate histories are not identical. Record this limitation in research conclusions.
