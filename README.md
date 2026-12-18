@@ -85,3 +85,25 @@ The Colab notebook at `notebooks/DiffusionLab_Training_Colab.ipynb` now supports
 The checkpoint contains both `model` and `ema_model` weights. The Streamlit app prefers `ema_model` when available, falling back to `model` for older checkpoints. Upload the newly downloaded checkpoint in the Streamlit sidebar after training.
 
 Use the same timestep count, noise schedule, base channel width and U-Net architecture when resuming. The notebook defaults match the original 20-epoch checkpoint: 1,000 timesteps, linear schedule, and 64 base channels.
+
+
+## Phase 3: architecture and evaluation experiment
+
+A separate Colab notebook is available at `notebooks/DiffusionLab_Phase3_Architecture_Evaluation.ipynb`. It tests an experimental U-Net that replaces transposed convolutions with nearest-neighbor upsampling followed by a 3×3 convolution.
+
+**The original 100-epoch baseline checkpoint is preserved.** The Phase 3 notebook trains a new model from scratch and writes a separate artifact:
+- `upsample_conv_linear.pt` for the linear schedule
+- `upsample_conv_cosine.pt` for a separate cosine-schedule run
+
+The checkpoint config identifies the architecture as `upsample_conv_v1`. The Streamlit app selects the model architecture from checkpoint metadata and remains backward-compatible with legacy checkpoints.
+
+### Phase 3 workflow
+
+1. Open the Phase 3 notebook in Colab and select a GPU runtime.
+2. Run all cells in order. The default experiment trains for 50 epochs with Fashion-MNIST and a linear schedule.
+3. Optionally upload the original 100-epoch `latest.pt` in the comparison cell. Baseline comparison is allowed only when the noise schedules match.
+4. Review the same-seed sample grids, classifier-feature KID-style proxy, predicted class coverage and DDIM timing.
+5. Download the separate Phase 3 checkpoint and upload it to the Streamlit app to test the experimental architecture.
+6. For a schedule ablation, change `NOISE_SCHEDULE` to `"cosine"` and run a fresh experiment. Do not reuse a linear-schedule checkpoint.
+
+The notebook's classifier-feature MMD/KID-style score is a **domain-aware proxy**, not official Inception FID/KID. Compare it only across experiments using the same classifier and preprocessing, and always inspect generated samples as well.
