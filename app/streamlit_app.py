@@ -48,7 +48,7 @@ def build_model(checkpoint_bytes):
     if architecture == "upsample_conv_v1":
         # Import the experimental model lazily so legacy checkpoints can still
         # load if a deployment is temporarily serving an older U-Net module.
-        from src.models.unet import UNetUpsampleConv
+        from src.models.unet_upsample import UNetUpsampleConv
         model = UNetUpsampleConv(base_channels=base_channels).to(DEVICE)
     elif architecture == "legacy_transposed_conv":
         model = UNet(base_channels=base_channels).to(DEVICE)
