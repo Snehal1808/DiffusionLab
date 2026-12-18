@@ -45,7 +45,8 @@ def build_model(checkpoint_bytes):
     base_channels = int(config.get("base_channels", 64))
 
     model = UNet(base_channels=base_channels).to(DEVICE)
-    state = checkpoint.get("model", checkpoint)
+    # Prefer EMA weights when the training notebook has produced them.
+    state = checkpoint.get("ema_model", checkpoint.get("model", checkpoint))
 
     # Colab and an earlier deployed U-Net used different names for five
     # equivalent modules. Remap all aliases together, then validate every key
