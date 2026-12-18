@@ -190,3 +190,35 @@ This evaluation-only notebook compares the original 100-epoch `latest.pt` baseli
 6. Keep the JSON report with both checkpoints for reproducibility.
 
 Equal epoch counts improve the comparison, but the two models still have different training trajectories and learning-rate histories. Record this limitation in any report.
+
+
+## Phase 5: class-conditional generation and classifier-free guidance
+
+Phase 5 adds a separate class-conditional Fashion-MNIST DDPM while preserving all unconditional checkpoints and prior architecture experiments.
+
+### New capabilities
+
+- **Class-conditional U-Net:** conditions denoising on one of the ten Fashion-MNIST labels through a learned class embedding.
+- **Classifier-free guidance (CFG):** trains with random label dropout and uses a learned null-class embedding to combine conditional and unconditional noise predictions at inference.
+- **Guidance-scale experiments:** compare scales 0, 1, 2, 3 and 5 with fixed seeds.
+- **Per-class generation:** create samples for all ten clothing categories.
+- **Evaluation:** train a lightweight Fashion-MNIST classifier, report its test accuracy and estimate requested-class adherence across a guidance sweep.
+- **Streamlit integration:** upload the conditional checkpoint, select a target class, choose DDIM steps and adjust CFG guidance strength.
+
+### Training notebook
+
+Open [`notebooks/DiffusionLab_Phase5_Conditional_Generation.ipynb`](notebooks/DiffusionLab_Phase5_Conditional_Generation.ipynb) in Google Colab and select a T4 GPU. Run the notebook from top to bottom. It trains a new 100-epoch conditional model and downloads:
+
+- `fashion_conditional_cfg.pt` — new conditional model checkpoint.
+- `phase5_evaluation_report.json` — training metadata, classifier accuracy and guidance-scale adherence results.
+
+The checkpoint is saved separately under `DiffusionLab_Phase5/checkpoints/`; it does not overwrite `latest.pt`, `upsample_conv_linear.pt`, or `upsample_conv_linear_100ep.pt`.
+
+### Streamlit use
+
+1. Deploy the updated `main` branch, with app entry point `app/streamlit_app.py`.
+2. Upload `fashion_conditional_cfg.pt` in the sidebar.
+3. Select a clothing class and CFG guidance scale.
+4. Use DDIM sampling and adjust inference steps; the app uses the conditional sampler automatically for this checkpoint.
+
+**Research caveats:** classifier-based class adherence is only a proxy for semantic correctness and can be fooled. Inspect generated samples. Guidance strength trades off class adherence, diversity and visual quality; a larger value is not automatically better. The Phase 5 checkpoint is a new model trained from scratch and is not directly interchangeable with the unconditional checkpoints.
