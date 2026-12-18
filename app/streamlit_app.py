@@ -15,7 +15,7 @@ import torch
 
 from src.diffusion.noise_scheduler import NoiseScheduler
 from src.diffusion.samplers import sample_ddim, sample_ddpm
-from src.models.unet import UNet, UNetUpsampleConv
+from src.models.unet import UNet
 
 st.set_page_config(
     page_title="DiffusionLab | Generative AI Research",
@@ -45,7 +45,10 @@ def build_model(checkpoint_bytes):
     base_channels = int(config.get("base_channels", 64))
 
     architecture = config.get("architecture", "legacy_transposed_conv")
-    if architecture == UNetUpsampleConv.architecture_name:
+    if architecture == "upsample_conv_v1":
+        # Import the experimental model lazily so legacy checkpoints can still
+        # load if a deployment is temporarily serving an older U-Net module.
+        from src.models.unet import UNetUpsampleConv
         model = UNetUpsampleConv(base_channels=base_channels).to(DEVICE)
     elif architecture == "legacy_transposed_conv":
         model = UNet(base_channels=base_channels).to(DEVICE)
