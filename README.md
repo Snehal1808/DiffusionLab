@@ -107,3 +107,35 @@ The checkpoint config identifies the architecture as `upsample_conv_v1`. The Str
 6. For a schedule ablation, change `NOISE_SCHEDULE` to `"cosine"` and run a fresh experiment. Do not reuse a linear-schedule checkpoint.
 
 The notebook's classifier-feature MMD/KID-style score is a **domain-aware proxy**, not official Inception FID/KID. Compare it only across experiments using the same classifier and preprocessing, and always inspect generated samples as well.
+
+
+## Phase 4: matched benchmarking and research evaluation
+
+The Phase 4 Colab notebook is available at `notebooks/DiffusionLab_Phase4_Benchmarking.ipynb`. It builds on the Phase 3 experimental model without overwriting either checkpoint.
+
+### What it evaluates
+
+- Original transposed-convolution U-Net versus experimental nearest-neighbor + convolution U-Net.
+- Same-seed DDIM sample grids at matched inference steps.
+- Class coverage and marginal predicted-class entropy.
+- Inference latency at 25, 50, 100 and 250 DDIM steps.
+- An unbiased polynomial KID estimate using **unnormalized penultimate-layer features** from one Fashion-MNIST classifier, with repeated subsets and mean ± standard deviation.
+
+**Metric interpretation:** this is a domain-specific Fashion-MNIST classifier-feature KID, not Inception KID or FID. It is suitable for controlled comparisons using the same classifier, preprocessing, sample count and evaluation split. It may be negative because it is an unbiased finite-sample estimator. Always report uncertainty and inspect samples.
+
+### Phase 4 workflow
+
+1. Open the Phase 4 notebook in Colab and select a GPU runtime.
+2. Run cells sequentially. The notebook trains a small evaluation classifier, not either diffusion model.
+3. Upload the original `latest.pt` when prompted in the baseline comparison cell.
+4. The notebook generates matched sample sets and compares both models with the same feature extractor and evaluation images.
+5. Review the KID mean ± standard deviation, class coverage, class entropy, sample grids and inference timing.
+6. Download `phase4_evaluation_summary.json` for reproducible results.
+
+The Streamlit app also includes a **Model benchmark** tab. Upload both checkpoints, keep their schedules and timestep counts matched, and run the same-seed DDIM comparison. Timing is device-dependent; use the same runtime for meaningful comparisons.
+
+### Checkpoint safety
+
+- Original baseline: `latest.pt` — preserved.
+- Phase 3 experimental model: `upsample_conv_linear.pt` — preserved.
+- Phase 4: evaluation only; no diffusion-model retraining or checkpoint replacement.
