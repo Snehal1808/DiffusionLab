@@ -234,8 +234,8 @@ else:
         st.exception(exc)
 
 st.divider()
-tab_overview, tab_process, tab_research = st.tabs(
-    ["Project overview", "How diffusion works", "Research experiments"]
+tab_overview, tab_process, tab_research, tab_benchmark = st.tabs(
+    ["Project overview", "How diffusion works", "Research experiments", "Model benchmark"]
 )
 
 with tab_overview:
@@ -279,5 +279,84 @@ with tab_research:
         - FID/KID with consistent image preprocessing and documented sample counts.
         """
     )
+
+with tab_benchmark:
+    st.subheader("Matched architecture benchmark")
+    st.write(
+        "Upload the original and experimental checkpoints to compare them with the "
+        "same random seed, DDIM settings and runtime. Both checkpoints must use the "
+        "same diffusion timestep count and noise schedule."
+    )
+    base_upload = st.file_uploader(
+        "Original U-Net checkpoint (latest.pt)", type=["pt"], key="benchmark_original"
+    )
+    exp_upload = st.file_uploader(
+        "Experimental U-Net checkpoint (upsample_conv_linear.pt)", type=["pt"], key="benchmark_experimental"
+    )
+    benchmark_steps = st.select_slider(
+        "DDIM inference steps", options=[25, 50, 100, 250], value=50, key="benchmark_steps"
+    )
+    benchmark_count = st.slider(
+        "Images per model", min_value=4, max_value=16, value=8, step=4, key="benchmark_count"
+    )
+    benchmark_seed = st.number_input(
+        "Shared random seed", min_value=0, max_value=2_147_483_647, value=42, key="benchmark_seed"
+    )
+    if st.button("Run matched comparison", type="primary", key="run_matched_benchmark"):
+        if base_upload is None or exp_upload is None:
+            st.warning("Upload both checkpoints before running the comparison.")
+        else:
+            try:
+                base_bytes = base_upload.getvalue()
+                exp_bytes = exp_upload.getvalue()
+                with st.spinner("Loading both checkpoints and generating matched samples..."):
+                    base_model, base_scheduler, base_meta = build_model(base_bytes)
+                    exp_model, exp_scheduler, exp_meta = build_model(exp_bytes)
+                    if base_scheduler.timesteps != exp_scheduler.timesteps:
+                        raise ValueError("The checkpoints use different diffusion timestep counts.")
+                    if base_meta.get("config", {}).get("schedule", "linear") != exp_meta.get("config", {}).get("schedule", "linear"):
+                        raise ValueError("The checkpoints use different noise schedules. Compare matching schedules only.")
+
+                    shape = (int(benchmark_count), 1, 28, 28)
+                    def run_timed(model_to_run):
+                        if DEVICE.type == "cuda":
+                            torch.cuda.synchronize()
+                        torch.manual_seed(int(benchmark_seed))
+                        if DEVICE.type == "cuda":
+                            torch.cuda.manual_seed_all(int(benchmark_seed))
+                        started = time.perf_counter()
+                        result = sample_ddim(
+                            model_to_run, base_scheduler, shape, DEVICE, steps=int(benchmark_steps)
+                        )
+                        if DEVICE.type == "cuda":
+                            torch.cuda.synchronize()
+                        return result, time.perf_counter() - started
+
+                    base_images, base_seconds = run_timed(base_model)
+                    exp_images, exp_seconds = run_timed(exp_model)
+
+                st.success("Matched generation completed.")
+                metric_cols = st.columns(3)
+                metric_cols[0].metric("Original time", "{:.3f} s".format(base_seconds))
+                metric_cols[1].metric("Experimental time", "{:.3f} s".format(exp_seconds))
+                speed = base_seconds / max(exp_seconds, 1e-9)
+                metric_cols[2].metric(
+                    "Experimental speed ratio", "{:.2f}×".format(speed),
+                    delta="Faster" if speed > 1 else ("Slower" if speed < 1 else "Equal")
+                )
+                left, right = st.columns(2)
+                with left:
+                    st.markdown("**Original U-Net**")
+                    st.pyplot(render_grid(base_images), use_container_width=True)
+                with right:
+                    st.markdown("**Experimental U-Net**")
+                    st.pyplot(render_grid(exp_images), use_container_width=True)
+                st.caption(
+                    "Both runs reset the random seed before sampling. Timings include "
+                    "sampling only and are most useful when measured on the same device."
+                )
+            except Exception as exc:
+                st.error("Benchmark failed: {}".format(exc))
+                st.exception(exc)
 
 st.caption("DiffusionLab • PyTorch • Streamlit • Hugging Face ecosystem")
