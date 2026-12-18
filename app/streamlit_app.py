@@ -1,6 +1,7 @@
 import io
 import os
 import sys
+import time
 from pathlib import Path
 
 # Streamlit Cloud executes this file from the app/ directory. Add the
@@ -16,6 +17,8 @@ import torch
 from src.diffusion.noise_scheduler import NoiseScheduler
 from src.diffusion.samplers import sample_ddim, sample_ddpm
 from src.models.unet import UNet
+
+FASHION_CLASSES = ["T-shirt/top", "Trouser", "Pullover", "Dress", "Coat", "Sandal", "Shirt", "Sneaker", "Bag", "Ankle boot"]
 
 st.set_page_config(
     page_title="DiffusionLab | Generative AI Research",
@@ -45,9 +48,10 @@ def build_model(checkpoint_bytes):
     base_channels = int(config.get("base_channels", 64))
 
     architecture = config.get("architecture", "legacy_transposed_conv")
-    if architecture == "upsample_conv_v1":
-        # Import the experimental model lazily so legacy checkpoints can still
-        # load if a deployment is temporarily serving an older U-Net module.
+    if architecture == "fashion_conditional_unet_v1":
+        from src.models.conditional_unet import ConditionalUNet
+        model = ConditionalUNet(base_channels=base_channels).to(DEVICE)
+    elif architecture == "upsample_conv_v1":
         from src.models.unet_upsample import UNetUpsampleConv
         model = UNetUpsampleConv(base_channels=base_channels).to(DEVICE)
     elif architecture == "legacy_transposed_conv":
@@ -202,13 +206,30 @@ else:
         if trained_loss is not None:
             st.caption(f"Checkpoint training loss: {float(trained_loss):.6f}")
 
+        is_conditional = checkpoint_meta.get("config", {}).get("architecture") == "fashion_conditional_unet_v1"
+        selected_class = None
+        guidance_scale = 2.0
+        if is_conditional:
+            selected_class = FASHION_CLASSES.index(st.selectbox("Target clothing class", FASHION_CLASSES))
+            guidance_scale = st.slider("Classifier-free guidance scale", 0.0, 5.0, 2.0, 0.25)
+            st.caption("Guidance 0 is unconditional; larger values enforce the requested class more strongly.")
+        elif sampler_name == "DDPM":
+            st.caption("DDPM ancestral sampling is available for the unconditional checkpoints.")
+
         if st.button("Generate images", type="primary", use_container_width=True):
             torch.manual_seed(int(seed))
             if DEVICE.type == "cuda":
                 torch.cuda.manual_seed_all(int(seed))
             with st.spinner(f"Generating {image_count} image(s) using {sampler_name}..."):
                 shape = (int(image_count), 1, 28, 28)
-                if sampler_name == "DDIM":
+                if is_conditional:
+                    from src.diffusion.conditional_samplers import sample_conditional_ddim
+                    labels = torch.full((int(image_count),), int(selected_class), device=DEVICE, dtype=torch.long)
+                    generated = sample_conditional_ddim(
+                        model, scheduler, labels, steps=min(ddim_steps, scheduler.timesteps),
+                        guidance_scale=guidance_scale, seed=int(seed), device=DEVICE
+                    )
+                elif sampler_name == "DDIM":
                     generated = sample_ddim(
                         model, scheduler, shape, DEVICE, steps=min(ddim_steps, scheduler.timesteps)
                     )
