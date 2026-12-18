@@ -3,6 +3,7 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 
+
 class SinusoidalTimeEmbedding(nn.Module):
     def __init__(self, dim):
         super().__init__()
@@ -17,6 +18,7 @@ class SinusoidalTimeEmbedding(nn.Module):
         if self.dim % 2:
             emb = F.pad(emb, (0, 1))
         return emb
+
 
 class ResBlock(nn.Module):
     def __init__(self, in_ch, out_ch, time_dim, groups=8):
@@ -34,6 +36,7 @@ class ResBlock(nn.Module):
         h = self.conv2(F.silu(self.norm2(h)))
         return h + self.skip(x)
 
+
 class AttentionBlock(nn.Module):
     def __init__(self, channels, heads=4):
         super().__init__()
@@ -46,8 +49,10 @@ class AttentionBlock(nn.Module):
         z, _ = self.attn(z, z, z, need_weights=False)
         return x + z.transpose(1, 2).reshape(b, c, h, w)
 
+
 class UNet(nn.Module):
-    """Compact U-Net for 28x28 grayscale DDPM experiments."""
+    """Fashion-MNIST DDPM U-Net; module names match the original Colab checkpoint."""
+
     def __init__(self, in_channels=1, base_channels=64, time_emb_dim=256):
         super().__init__()
         self.time_mlp = nn.Sequential(
@@ -59,26 +64,29 @@ class UNet(nn.Module):
         c1, c2, c3 = base_channels, base_channels * 2, base_channels * 4
         self.init = nn.Conv2d(in_channels, c1, 3, padding=1)
         self.down1 = ResBlock(c1, c1, time_emb_dim)
-        self.downsample1 = nn.Conv2d(c1, c2, 4, stride=2, padding=1)
+        # Keep these names identical to the layers used in the training notebook.
+        self.ds1 = nn.Conv2d(c1, c2, 4, stride=2, padding=1)
         self.down2 = ResBlock(c2, c2, time_emb_dim)
-        self.downsample2 = nn.Conv2d(c2, c3, 4, stride=2, padding=1)
+        self.ds2 = nn.Conv2d(c2, c3, 4, stride=2, padding=1)
         self.mid1 = ResBlock(c3, c3, time_emb_dim)
-        self.mid_attn = AttentionBlock(c3)
+        self.attn = AttentionBlock(c3)
         self.mid2 = ResBlock(c3, c3, time_emb_dim)
-        self.upsample2 = nn.ConvTranspose2d(c3, c2, 4, stride=2, padding=1)
+        self.us2 = nn.ConvTranspose2d(c3, c2, 4, stride=2, padding=1)
         self.up2 = ResBlock(c2 * 2, c2, time_emb_dim)
-        self.upsample1 = nn.ConvTranspose2d(c2, c1, 4, stride=2, padding=1)
+        self.us1 = nn.ConvTranspose2d(c2, c1, 4, stride=2, padding=1)
         self.up1 = ResBlock(c1 * 2, c1, time_emb_dim)
-        self.out = nn.Sequential(nn.GroupNorm(8, c1), nn.SiLU(), nn.Conv2d(c1, in_channels, 3, padding=1))
+        self.out = nn.Sequential(
+            nn.GroupNorm(8, c1),
+            nn.SiLU(),
+            nn.Conv2d(c1, in_channels, 3, padding=1),
+        )
 
     def forward(self, x, t):
         t_emb = self.time_mlp(t)
         x1 = self.down1(self.init(x), t_emb)
-        x2 = self.down2(self.downsample1(x1), t_emb)
-        h = self.downsample2(x2)
-        h = self.mid2(self.mid_attn(self.mid1(h, t_emb)), t_emb)
-        h = self.upsample2(h)
-        h = self.up2(torch.cat([h, x2], dim=1), t_emb)
-        h = self.upsample1(h)
-        h = self.up1(torch.cat([h, x1], dim=1), t_emb)
+        x2 = self.down2(self.ds1(x1), t_emb)
+        h = self.ds2(x2)
+        h = self.mid2(self.attn(self.mid1(h, t_emb)), t_emb)
+        h = self.up2(torch.cat([self.us2(h), x2], dim=1), t_emb)
+        h = self.up1(torch.cat([self.us1(h), x1], dim=1), t_emb)
         return self.out(h)
