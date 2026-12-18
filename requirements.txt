@@ -6,3 +6,4 @@ torchvision>=0.17
 numpy>=1.24
 matplotlib>=3.7
 pillow>=10.0
+src
