@@ -46,7 +46,60 @@ def build_model(checkpoint_bytes):
 
     model = UNet(base_channels=base_channels).to(DEVICE)
     state = checkpoint.get("model", checkpoint)
-    model.load_state_dict(state)
+
+    # The Colab notebook and an earlier deployed U-Net used different names
+    # for five equivalent modules. Translate names only; never discard weights.
+    aliases = {
+        "ds1.": "downsample1.",
+        "ds2.": "downsample2.",
+        "attn.": "mid_attn.",
+        "us2.": "upsample2.",
+        "us1.": "upsample1.",
+        "downsample1.": "ds1.",
+        "downsample2.": "ds2.",
+        "mid_attn.": "attn.",
+        "upsample2.": "us2.",
+        "upsample1.": "us1.",
+    }
+    expected = model.state_dict()
+    candidate_states = [state]
+
+    for source_prefix, target_prefix in aliases.items():
+        candidate = {}
+        changed = False
+        for key, value in state.items():
+            if key.startswith(source_prefix):
+                candidate[target_prefix + key[len(source_prefix):]] = value
+                changed = True
+            else:
+                candidate[key] = value
+        if changed:
+            candidate_states.append(candidate)
+
+    # Also support checkpoints saved from torch.nn.DataParallel.
+    if state and all(key.startswith("module.") for key in state):
+        candidate_states.append({
+            key[len("module."):]: value for key, value in state.items()
+        })
+
+    compatible_state = None
+    for candidate in candidate_states:
+        if set(candidate.keys()) == set(expected.keys()) and all(
+            candidate[key].shape == expected[key].shape for key in expected
+        ):
+            compatible_state = candidate
+            break
+
+    if compatible_state is None:
+        missing = sorted(set(expected) - set(state))
+        unexpected = sorted(set(state) - set(expected))
+        raise RuntimeError(
+            "Checkpoint architecture is incompatible with this U-Net. "
+            f"Missing keys: {missing[:12]}; unexpected keys: {unexpected[:12]}. "
+            "No model weights were skipped."
+        )
+
+    model.load_state_dict(compatible_state, strict=True)
     model.eval()
 
     scheduler = NoiseScheduler(timesteps=timesteps, schedule=schedule).to(DEVICE)
