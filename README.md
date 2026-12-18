@@ -126,8 +126,8 @@ The Phase 4 Colab notebook is available at `notebooks/DiffusionLab_Phase4_Benchm
 ### Phase 4 workflow
 
 1. Open the Phase 4 notebook in Colab and select a GPU runtime.
-2. Run cells sequentially. The notebook trains a small evaluation classifier, not either diffusion model.
-3. Upload the original `latest.pt` when prompted in the baseline comparison cell.
+2. Run cells sequentially. First upload the existing `upsample_conv_linear.pt` when prompted; the notebook loads it and does not retrain the diffusion model.
+3. Upload the original `latest.pt` when prompted in the baseline comparison cell. The notebook trains only a lightweight evaluation classifier.
 4. The notebook generates matched sample sets and compares both models with the same feature extractor and evaluation images.
 5. Review the KID mean ± standard deviation, class coverage, class entropy, sample grids and inference timing.
 6. Download `phase4_evaluation_summary.json` for reproducible results.
