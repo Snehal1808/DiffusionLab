@@ -1,54 +1,216 @@
+import io
+import os
+from pathlib import Path
+
+import matplotlib.pyplot as plt
 import streamlit as st
 import torch
-import matplotlib.pyplot as plt
-from pathlib import Path
-from src.models.unet import UNet
+
 from src.diffusion.noise_scheduler import NoiseScheduler
 from src.diffusion.samplers import sample_ddim, sample_ddpm
+from src.models.unet import UNet
 
-st.set_page_config(page_title="DiffusionLab", page_icon="🧪", layout="wide")
-st.title("🧪 DiffusionLab")
-st.caption("Explore DDPM image generation, denoising and sampling strategies.")
+st.set_page_config(
+    page_title="DiffusionLab | Generative AI Research",
+    page_icon="🧪",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-ckpt_path = st.sidebar.text_input("Checkpoint path", "checkpoints/latest.pt")
-timesteps = st.sidebar.number_input("Training diffusion timesteps", 100, 2000, 1000, 100)
-channels = st.sidebar.selectbox("Sampler", ["DDIM", "DDPM"])
-steps = st.sidebar.slider("DDIM inference steps", 10, 1000, 50, 10)
-count = st.sidebar.slider("Images to generate", 1, 16, 4)
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_CHECKPOINT = ROOT / "checkpoints" / "latest.pt"
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-@st.cache_resource
-def load_model(path, tsteps):
-    ckpt = torch.load(path, map_location=device, weights_only=False)
-    cfg = ckpt.get("config", {})
-    model = UNet(base_channels=int(cfg.get("base_channels", 64))).to(device)
-    model.load_state_dict(ckpt["model"])
+
+def read_checkpoint(uploaded_file, checkpoint_path):
+    if uploaded_file is not None:
+        return torch.load(uploaded_file, map_location=DEVICE, weights_only=False)
+    if checkpoint_path and Path(checkpoint_path).is_file():
+        return torch.load(checkpoint_path, map_location=DEVICE, weights_only=False)
+    return None
+
+
+@st.cache_resource(show_spinner="Loading trained diffusion model...")
+def build_model(checkpoint_bytes):
+    checkpoint = torch.load(io.BytesIO(checkpoint_bytes), map_location=DEVICE, weights_only=False)
+    config = checkpoint.get("config", {})
+    timesteps = int(config.get("timesteps", 1000))
+    schedule = config.get("schedule", "linear")
+    base_channels = int(config.get("base_channels", 64))
+
+    model = UNet(base_channels=base_channels).to(DEVICE)
+    state = checkpoint.get("model", checkpoint)
+    model.load_state_dict(state)
     model.eval()
-    sched = NoiseScheduler(int(cfg.get("timesteps", tsteps)), cfg.get("schedule", "linear")).to(device)
-    return model, sched
 
-if not Path(ckpt_path).exists():
-    st.warning("No checkpoint found. Train the model first with `python -m src.training.train`.")
+    scheduler = NoiseScheduler(timesteps=timesteps, schedule=schedule).to(DEVICE)
+    return model, scheduler, checkpoint
+
+
+def render_grid(images, columns=4):
+    images = (images.detach().float().cpu().clamp(-1, 1) + 1) / 2
+    count = images.shape[0]
+    columns = min(columns, count)
+    rows = (count + columns - 1) // columns
+
+    fig, axes = plt.subplots(rows, columns, figsize=(columns * 2.4, rows * 2.4))
+    if rows == 1 and columns == 1:
+        axes = [[axes]]
+    elif rows == 1:
+        axes = [axes]
+    elif columns == 1:
+        axes = [[ax] for ax in axes]
+
+    for idx, ax in enumerate([a for row in axes for a in row]):
+        ax.axis("off")
+        if idx < count:
+            ax.imshow(images[idx, 0], cmap="gray", vmin=0, vmax=1)
+    fig.tight_layout()
+    return fig
+
+
+st.title("🧪 DiffusionLab")
+st.markdown(
+    "### Image generation and diffusion-model research\n"
+    "Explore how neural networks transform Gaussian noise into images through "
+    "iterative denoising."
+)
+
+with st.sidebar:
+    st.header("Model")
+    st.caption(f"Runtime device: **{DEVICE.type.upper()}**")
+    uploaded = st.file_uploader("Upload a trained checkpoint (.pt)", type=["pt"])
+    checkpoint_path = st.text_input("Or checkpoint path", str(DEFAULT_CHECKPOINT))
+    st.divider()
+    sampler_name = st.selectbox("Sampling algorithm", ["DDIM", "DDPM"])
+    image_count = st.slider("Number of images", min_value=1, max_value=16, value=4)
+    ddim_steps = st.slider("DDIM inference steps", min_value=10, max_value=500, value=50, step=10)
+    seed = st.number_input("Random seed", min_value=0, max_value=2_147_483_647, value=42)
+
+checkpoint = None
+try:
+    checkpoint = read_checkpoint(uploaded, checkpoint_path)
+except Exception as exc:
+    st.error(f"Could not read checkpoint: {exc}")
+
+if checkpoint is None:
+    st.info(
+        "No trained checkpoint is configured yet. The app is online and ready; "
+        "upload a `.pt` checkpoint produced by the training notebook or training script."
+    )
+    st.markdown("#### What is available in this deployment?")
+    left, right = st.columns(2)
+    with left:
+        st.metric("Model family", "DDPM")
+        st.metric("Dataset baseline", "Fashion-MNIST")
+    with right:
+        st.metric("Architecture", "Custom U-Net")
+        st.metric("Sampling methods", "DDPM + DDIM")
+    st.markdown(
+        """
+        **Train the model**
+        1. Open `DiffusionLab_Training_Colab.ipynb` from the repository in Google Colab.
+        2. Select a GPU runtime and run the training cells.
+        3. Download `checkpoints/latest.pt` from the Colab session.
+        4. Upload that checkpoint using the sidebar.
+        """
+    )
 else:
-    try:
-        model, scheduler = load_model(ckpt_path, timesteps)
-        if st.button("Generate images", type="primary"):
-            with st.spinner("Sampling..."):
-                if channels == "DDIM":
-                    images = sample_ddim(model, scheduler, (count, 1, 28, 28), device, steps=steps)
-                else:
-                    images = sample_ddpm(model, scheduler, (count, 1, 28, 28), device)
-                images = (images.clamp(-1, 1) + 1) / 2
-            cols = st.columns(min(count, 4))
-            for i, img in enumerate(images):
-                with cols[i % len(cols)]:
-                    fig, ax = plt.subplots()
-                    ax.imshow(img[0].cpu(), cmap="gray", vmin=0, vmax=1)
-                    ax.axis("off")
-                    st.pyplot(fig)
-                    plt.close(fig)
-    except Exception as e:
-        st.error(f"Could not load checkpoint: {e}")
+    # Cache on bytes so a newly uploaded checkpoint cannot accidentally reuse an old model.
+    if uploaded is not None:
+        uploaded.seek(0)
+        checkpoint_bytes = uploaded.getvalue()
+    else:
+        with open(checkpoint_path, "rb") as handle:
+            checkpoint_bytes = handle.read()
 
-st.markdown("---")
-st.markdown("**Research note:** Compare sampling steps and latency under identical checkpoints and hardware.")
+    try:
+        model, scheduler, checkpoint_meta = build_model(checkpoint_bytes)
+        trained_epoch = checkpoint_meta.get("epoch", "Unknown")
+        trained_loss = checkpoint_meta.get("loss", None)
+        meta_cols = st.columns(3)
+        meta_cols[0].metric("Training epoch", str(trained_epoch))
+        meta_cols[1].metric("Diffusion steps", scheduler.timesteps)
+        meta_cols[2].metric("Device", DEVICE.type.upper())
+        if trained_loss is not None:
+            st.caption(f"Checkpoint training loss: {float(trained_loss):.6f}")
+
+        if st.button("Generate images", type="primary", use_container_width=True):
+            torch.manual_seed(int(seed))
+            if DEVICE.type == "cuda":
+                torch.cuda.manual_seed_all(int(seed))
+            with st.spinner(f"Generating {image_count} image(s) using {sampler_name}..."):
+                shape = (int(image_count), 1, 28, 28)
+                if sampler_name == "DDIM":
+                    generated = sample_ddim(
+                        model, scheduler, shape, DEVICE, steps=min(ddim_steps, scheduler.timesteps)
+                    )
+                else:
+                    generated = sample_ddpm(model, scheduler, shape, DEVICE)
+                fig = render_grid(generated)
+            st.subheader("Generated samples")
+            st.pyplot(fig, use_container_width=False)
+            plt.close(fig)
+
+            buffer = io.BytesIO()
+            fig2 = render_grid(generated, columns=4)
+            fig2.savefig(buffer, format="png", dpi=180, bbox_inches="tight")
+            plt.close(fig2)
+            st.download_button(
+                "Download generated image grid",
+                data=buffer.getvalue(),
+                file_name="diffusionlab_generated_samples.png",
+                mime="image/png",
+            )
+    except Exception as exc:
+        st.error(f"Model initialization failed: {exc}")
+        st.exception(exc)
+
+st.divider()
+tab_overview, tab_process, tab_research = st.tabs(
+    ["Project overview", "How diffusion works", "Research experiments"]
+)
+
+with tab_overview:
+    st.subheader("DiffusionLab research workspace")
+    st.write(
+        "The baseline implements an unconditional pixel-space DDPM on 28×28 Fashion-MNIST. "
+        "It includes a custom timestep-conditioned U-Net, linear/cosine schedules, ancestral "
+        "DDPM sampling, and accelerated DDIM sampling."
+    )
+    st.code(
+        "Fashion-MNIST → Forward diffusion → U-Net noise prediction "
+        "→ Reverse sampling → Generated image",
+        language="text",
+    )
+
+with tab_process:
+    st.subheader("Forward and reverse diffusion")
+    st.write(
+        "Forward diffusion gradually adds Gaussian noise to training images. "
+        "The U-Net learns to predict the noise at a randomly selected timestep. "
+        "At inference time, a sampler repeatedly uses those predictions to recover an image."
+    )
+    st.latex(
+        r"x_t = \sqrt{\bar{\alpha}_t}x_0 + "
+        r"\sqrt{1-\bar{\alpha}_t}\,\epsilon"
+    )
+    st.latex(
+        r"\mathcal{L}_{simple} = "
+        r"\mathbb{E}_{x_0,\epsilon,t}"
+        r"\left[\|\epsilon-\epsilon_\theta(x_t,t)\|_2^2\right]"
+    )
+
+with tab_research:
+    st.subheader("Suggested controlled experiments")
+    st.markdown(
+        """
+        - Linear versus cosine noise schedules.
+        - DDPM versus DDIM at matched checkpoint and hardware.
+        - DDIM sampling steps: 25, 50, 100, 250.
+        - U-Net width and training-duration ablations.
+        - FID/KID with consistent image preprocessing and documented sample counts.
+        """
+    )
+
+st.caption("DiffusionLab • PyTorch • Streamlit • Hugging Face ecosystem")
