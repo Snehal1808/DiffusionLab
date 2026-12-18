@@ -161,3 +161,32 @@ The notebook validates the checkpoint architecture, linear noise schedule, 1,000
 6. Keep all three checkpoints separately for the controlled evaluation.
 
 Equal epoch count improves the comparison with the 100-epoch baseline, but the training trajectories and learning-rate histories are not identical. Record this limitation in research conclusions.
+
+
+## Phase 4.2: controlled 100-epoch benchmarking
+
+Notebook: [`notebooks/DiffusionLab_Phase4_2_Controlled_Benchmarking.ipynb`](notebooks/DiffusionLab_Phase4_2_Controlled_Benchmarking.ipynb)
+
+This evaluation-only notebook compares the original 100-epoch `latest.pt` baseline against the Phase 4.1 experimental checkpoint `upsample_conv_linear_100ep.pt`. It validates both checkpoint epochs and their matching linear schedule / 1,000-timestep configuration before evaluation. It does not retrain or overwrite either model.
+
+### Evaluation protocol
+
+- Generate 5,000 samples per model using matched DDIM settings.
+- Train one shared lightweight Fashion-MNIST classifier and report its test accuracy.
+- Estimate unbiased polynomial KID using 50 repeated subsets of 500 samples, with bootstrap 95% intervals for the subset mean.
+- Report classifier-predicted class coverage and marginal entropy.
+- Compare matched-initial-noise sample grids.
+- Benchmark 25, 50, 100 and 250 DDIM steps with three repeated measurements and report median latency.
+
+**Metric caveat:** KID is computed in the shared Fashion-MNIST classifier feature space, not Inception feature space. It is a domain-specific comparison metric; class coverage and entropy are classifier-predicted diversity indicators, not standalone measures of visual quality. Bootstrap intervals quantify variation across sampled KID subsets and should not be presented as a formal significance test.
+
+### Run instructions
+
+1. Open the notebook in Colab and select a T4 GPU runtime.
+2. Run cells in order.
+3. Upload `upsample_conv_linear_100ep.pt` when prompted.
+4. Upload the original `latest.pt` when prompted.
+5. Let evaluation finish and download `phase4_2_evaluation_summary.json`.
+6. Keep the JSON report with both checkpoints for reproducibility.
+
+Equal epoch counts improve the comparison, but the two models still have different training trajectories and learning-rate histories. Record this limitation in any report.
