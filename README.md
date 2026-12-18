@@ -69,3 +69,19 @@ The current model is an unconditional 28×28 grayscale Fashion-MNIST DDPM. Class
 - DDPM sampling with 1,000 steps can be slow on CPU.
 - A checkpoint must match the U-Net configuration used when it was trained.
 - FID/KID should be calculated with consistent preprocessing, sample counts, and feature extractors. Inception-based metrics can be poorly aligned with Fashion-MNIST.
+
+
+## Improved Colab training (EMA + resume)
+
+The Colab notebook at `notebooks/DiffusionLab_Training_Colab.ipynb` now supports continuing the original Fashion-MNIST run:
+
+1. Open the notebook in Colab and select a GPU runtime.
+2. Run the setup, configuration, dataset, scheduler and U-Net cells.
+3. In the training cell, upload your existing `latest.pt` from the first 20-epoch run.
+4. The notebook resumes from the saved epoch and trains to **100 total epochs** (it does not add 100 more epochs).
+5. It maintains Exponential Moving Average (EMA) weights, saves `latest.pt` every epoch, and saves periodic snapshots and sample previews.
+6. The final cell downloads the new `latest.pt` checkpoint.
+
+The checkpoint contains both `model` and `ema_model` weights. The Streamlit app prefers `ema_model` when available, falling back to `model` for older checkpoints. Upload the newly downloaded checkpoint in the Streamlit sidebar after training.
+
+Use the same timestep count, noise schedule, base channel width and U-Net architecture when resuming. The notebook defaults match the original 20-epoch checkpoint: 1,000 timesteps, linear schedule, and 64 base channels.
