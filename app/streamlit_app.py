@@ -208,11 +208,15 @@ else:
 
         is_conditional = checkpoint_meta.get("config", {}).get("architecture") == "fashion_conditional_unet_v1"
         selected_class = None
-        guidance_scale = 2.0
+        guidance_scale = 1.0
         if is_conditional:
             selected_class = FASHION_CLASSES.index(st.selectbox("Target clothing class", FASHION_CLASSES))
-            guidance_scale = st.slider("Classifier-free guidance scale", 0.0, 5.0, 2.0, 0.25)
-            st.caption("Guidance 0 is unconditional; larger values enforce the requested class more strongly.")
+            guidance_scale = st.slider("Classifier-free guidance scale", 0.0, 5.0, 1.0, 0.25)
+            st.caption(
+                "Conditional checkpoints use DDIM sampling. In the Phase 5 evaluation, "
+                "guidance 1.0 gave the strongest requested-class adherence; higher values "
+                "performed worse, so treat this as an empirical starting point."
+            )
         elif sampler_name == "DDPM":
             st.caption("DDPM ancestral sampling is available for the unconditional checkpoints.")
 
