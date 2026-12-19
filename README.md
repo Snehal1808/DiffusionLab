@@ -222,3 +222,27 @@ The checkpoint is saved separately under `DiffusionLab_Phase5/checkpoints/`; it 
 4. Use DDIM sampling and adjust inference steps; the app uses the conditional sampler automatically for this checkpoint.
 
 **Research caveats:** classifier-based class adherence is only a proxy for semantic correctness and can be fooled. Inspect generated samples. Guidance strength trades off class adherence, diversity and visual quality; a larger value is not automatically better. The Phase 5 checkpoint is a new model trained from scratch and is not directly interchangeable with the unconditional checkpoints.
+
+
+## Phase 5.1 — Final conditional model optimization
+
+The final optimization notebook is available at:
+
+[Open Phase 5.1 Final Optimization in Google Colab](https://colab.research.google.com/github/Snehal1808/DiffusionLab/blob/main/notebooks/DiffusionLab_Phase5_1_Final_Optimization.ipynb)
+
+This workflow preserves the original Phase 5 checkpoint and evaluates:
+- Raw versus EMA model weights.
+- Classifier-free guidance scales 0.75, 1.0, 1.25 and 1.5.
+- DDIM sampling at 25, 50, 100 and 250 steps.
+- Optional 25-epoch low-learning-rate continuation, saved separately as `fashion_conditional_cfg_phase5_1_tuned.pt`.
+- Class adherence, requested-class confidence, class coverage, predicted-class entropy, feature diversity, inference time and polynomial KID in a separately trained Fashion-MNIST classifier's penultimate feature space.
+
+The notebook exports a JSON report, CSV comparisons and per-class sample grids. The KID value is **not Inception KID/FID**, and classifier adherence is only a proxy for visual quality. Inspect the generated samples before selecting a checkpoint.
+
+### Phase 5.1 execution
+
+1. Open the notebook in Colab and select a T4 GPU runtime.
+2. Upload the original `fashion_conditional_cfg.pt` checkpoint when prompted.
+3. Run all cells. The continuation step is enabled by default and creates a separate tuned checkpoint.
+4. Download the final report, CSV files, sample grids and tuned checkpoint.
+5. Compare the evidence before replacing the deployed checkpoint. The original Phase 5 checkpoint remains the baseline.
