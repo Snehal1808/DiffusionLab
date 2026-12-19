@@ -155,7 +155,7 @@ with st.sidebar:
     st.divider()
     sampler_name = st.selectbox("Sampling algorithm", ["DDIM", "DDPM"])
     image_count = st.slider("Number of images", min_value=1, max_value=16, value=4)
-    ddim_steps = st.slider("DDIM inference steps", min_value=10, max_value=500, value=50, step=10)
+    ddim_steps = st.slider("DDIM inference steps", min_value=10, max_value=500, value=25, step=5)
     seed = st.number_input("Random seed", min_value=0, max_value=2_147_483_647, value=42)
 
 checkpoint = None
@@ -208,14 +208,15 @@ else:
 
         is_conditional = checkpoint_meta.get("config", {}).get("architecture") == "fashion_conditional_unet_v1"
         selected_class = None
-        guidance_scale = 1.0
+        guidance_scale = 1.25
         if is_conditional:
             selected_class = FASHION_CLASSES.index(st.selectbox("Target clothing class", FASHION_CLASSES))
-            guidance_scale = st.slider("Classifier-free guidance scale", 0.0, 5.0, 1.0, 0.25)
+            guidance_scale = st.slider("Classifier-free guidance scale", 0.0, 5.0, 1.25, 0.25)
             st.caption(
-                "Conditional checkpoints use DDIM sampling. In the Phase 5 evaluation, "
-                "guidance 1.0 gave the strongest requested-class adherence; higher values "
-                "performed worse, so treat this as an empirical starting point."
+                "Conditional checkpoints use DDIM sampling. Phase 5.1 selected the original "
+                "EMA weights with 25 DDIM steps and guidance 1.25 (92.1% classifier-based "
+                "class adherence on 1,000 generated samples). This is an experimental "
+                "reference setting; visual quality should also be inspected."
             )
         elif sampler_name == "DDPM":
             st.caption("DDPM ancestral sampling is available for the unconditional checkpoints.")
