@@ -48,9 +48,11 @@ Run Streamlit from the repository root so Python can resolve the `src` package.
 - Streamlit generation interface with checkpoint upload.
 - Downloadable generated image grid.
 
-## Current scope and planned extensions
+## Current project scope
 
-The current model is an unconditional 28×28 grayscale Fashion-MNIST DDPM. Class-conditioned generation, CelebA training, latent diffusion/VAE, CLIP text conditioning, and pretrained-model LoRA fine-tuning are future extensions and should not be described as completed features.
+The repository now includes both unconditional and class-conditional 28×28 grayscale Fashion-MNIST diffusion models. The conditional model supports all ten Fashion-MNIST labels and classifier-free guidance (CFG). The Streamlit application supports conditional checkpoint upload and generation. CelebA training, latent diffusion/VAE, CLIP text conditioning, and pretrained-model LoRA fine-tuning remain future research directions, not completed features.
+
+For the complete methodology, phase history, benchmark results, limitations, artifact inventory and future work, see the [Final Research Report](docs/FINAL_RESEARCH_REPORT.md).
 
 ## Repository structure
 
@@ -246,3 +248,31 @@ The notebook exports a JSON report, CSV comparisons and per-class sample grids. 
 3. Run all cells. The continuation step is enabled by default and creates a separate tuned checkpoint.
 4. Download the final report, CSV files, sample grids and tuned checkpoint.
 5. Compare the evidence before replacing the deployed checkpoint. The original Phase 5 checkpoint remains the baseline.
+
+
+## Final selected configuration (Phase 5.1)
+
+The final Phase 5.1 evaluation selected the **original conditional checkpoint's EMA weights**, with **25 DDIM inference steps** and **CFG scale 1.25**.
+
+Recorded Phase 5.1 results:
+- 1,000 generated images evaluated on a Tesla T4.
+- 92.1% requested-class adherence and 87.82% mean requested-class confidence according to a lightweight Fashion-MNIST classifier.
+- All 10 classes appeared in classifier predictions.
+- 18.22 seconds to generate the 1,000-image evaluation set on the T4.
+- Evaluator test accuracy: 89.69%.
+
+These classifier-based measurements are proxies, not human ratings. The reported polynomial KID (3.9457 ± 2.3969) is computed in the evaluator's 128-dimensional Fashion-MNIST feature space; it is **not Inception KID/FID**. See the [Final Research Report](docs/FINAL_RESEARCH_REPORT.md) for full methodology and caveats.
+
+The 25-epoch low-learning-rate continuation was saved separately as `fashion_conditional_cfg_phase5_1_tuned.pt`. It is retained for research comparison; the original EMA checkpoint remains the selected deployment model.
+
+### Current Streamlit defaults
+
+- Conditional checkpoint: upload `fashion_conditional_cfg.pt`.
+- Sampler: DDIM.
+- Inference steps: 25.
+- CFG scale: 1.25.
+- Hosted runtime: Streamlit Community Cloud currently runs on CPU; latency differs from the T4 benchmark.
+
+### Final research report
+
+Read [docs/FINAL_RESEARCH_REPORT.md](docs/FINAL_RESEARCH_REPORT.md) for the full project report, including Phase 4.2 architecture comparison, Phase 5 conditional generation, Phase 5.1 optimization, deployment, reproducibility, limitations and future work.
